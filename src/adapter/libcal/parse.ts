@@ -103,3 +103,19 @@ function jsString(raw: string | undefined, label: string): string {
     throw new LibraryFormatError(`Space page has an unreadable ${label}`);
   }
 }
+
+/**
+ * GET /spaces?m=t (time search): each free room's "Book Now" link is
+ * /space/{eid}?start=…&end=…&checksum=…, which opens with that time selected.
+ */
+export function parseBookNowPath(html: string, eid: number): string | undefined {
+  const m = html.match(new RegExp(`href="(/space/${eid}\\?start=[^"]*?checksum=[0-9a-f]+)"`));
+  return m?.[1]!.replaceAll("&amp;", "&");
+}
+
+/** The time-search form's group id for a room grouping name (e.g. "Hybrid Group Rooms" -> 2560). */
+export function parseGroupId(html: string, grouping: string): number | undefined {
+  for (const [, id, name] of html.matchAll(/<option value="(\d+)">([^<]*)/g))
+    if (name!.replaceAll("&amp;", "&").trim() === grouping.trim()) return Number(id);
+  return undefined;
+}

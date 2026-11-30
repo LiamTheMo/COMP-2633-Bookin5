@@ -1,4 +1,5 @@
 import { LibraryUnavailableError } from "../../domain/errors.js";
+import { parseBookNowPath, parseGroupId } from "./parse.js";
 
 export interface LibCalClientOptions {
   /** Site origin, e.g. https://librarycal.mtroyal.ca */
@@ -60,6 +61,22 @@ export class LibCalClient {
 
   async fetchSpacePage(eid: number): Promise<string> {
     return this.request(this.bookingUrl(eid), { method: "GET", headers: { Accept: "text/html" } });
+  }
+
+  /**
+   * The room's "Book Now" link with start-end already selected, or undefined if the site doesn't offer that time.
+   * The search lists only 12 "best matches", so if the room is cut off, search again within its group.
+   */
+  async bookNowUrl(eid: number, grouping: string, date: string, start: string, end: string): Promise<string | undefined> {
+    const search = (gid: number) => {
+      const q = new URLSearchParams({ m: "t", lid: String(this.options.locationId), gid: String(gid), capacity: "0", date, "date-end": date, start, end });
+      return this.request(`${this.options.baseUrl}/spaces?${q}`, { method: "GET", headers: { Accept: "text/html" } });
+    };
+    const all = await search(0);
+    let path = parseBookNowPath(all, eid);
+    const gid = path ? undefined : parseGroupId(all, grouping);
+    if (gid) path = parseBookNowPath(await search(gid), eid);
+    return path && this.options.baseUrl + path;
   }
 
   bookingUrl(eid: number, date?: string): string {

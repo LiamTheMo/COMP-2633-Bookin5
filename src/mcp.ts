@@ -10,7 +10,7 @@ import { z } from "zod";
 import { LibCalClient } from "./adapter/libcal/client.js";
 import { LibCalRoomSource } from "./adapter/libcal/libcal-room-source.js";
 import { PolicyViolationError } from "./domain/errors.js";
-import { localNow } from "./domain/time.js";
+import { formatHHMM, localNow, parseHHMM } from "./domain/time.js";
 import { DEFAULT_SEARCH_POLICY } from "./search/policy.js";
 import { SearchService } from "./search/search-service.js";
 import { loadSettings, saveSettings, SETTINGS_PATH } from "./settings.js";
@@ -136,23 +136,43 @@ server.registerTool(
   {
     title: "Open the Book Now page",
     description:
-      "Opens the room's Book Now page on the library site in the student's default browser, on the chosen date. " +
-      "The student signs in with their MRU account and picks the time there; this server never books or sees credentials. " +
-      "Tell the student which time to pick.",
-    inputSchema: { roomId, date },
+      "Opens the room's Book Now page on the library site in the student's default browser. " +
+      "With start and end, the page opens with that time already selected (it must be free); without them, the student picks the time. " +
+      "The student signs in with their MRU account and submits; this server never books or sees credentials.",
+    inputSchema: {
+      roomId,
+      date,
+      start: z.string().optional().describe("Booking start, HH:mm (24-hour); give with end"),
+      end: z.string().optional().describe("Booking end, HH:mm (24-hour); give with start"),
+    },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   },
-  ({ roomId, date }) =>
+  ({ roomId, date, start, end }) =>
     run(async () => {
+      if (!start !== !end) throw new PolicyViolationError("Give both start and end, or neither.");
       // Throws if the site doesn't list this room on this date, so we never open the wrong room.
-      const { room } = await search.roomDay(roomId, date);
-      const url = source.bookingUrl(room.id, date);
+      const day = await search.roomDay(roomId, date);
+      const { room } = day;
+      let url = source.bookingUrl(room.id, date);
+      let message = "Sign in with your MRU account and choose the time on the page.";
+      if (start && end) {
+        const s = formatHHMM(parseHHMM(start)), e = formatHHMM(parseHHMM(end));
+        if (!day.free.some((w) => w.start <= s && e <= w.end && s < e))
+          throw new PolicyViolationError(`${room.name} is not free ${s}-${e} on ${date}. Free: ${day.free.map((w) => `${w.start}-${w.end}`).join(", ") || "none"}.`);
+        const bookNow = await source.bookNowUrl(room, date, s, e);
+        if (bookNow) {
+          url = bookNow;
+          message = `${s}-${e} is selected. Sign in with your MRU account and submit the booking.`;
+        } else {
+          message = `The site didn't offer ${s}-${e} directly; choose it on the page, then sign in.`;
+        }
+      }
       try {
         await open(url);
       } catch {
         return { opened: false, url, message: `Could not open a browser. Open this link to book ${room.name}: ${url}` };
       }
-      return { opened: true, url, room: room.name, date, message: "Sign in with your MRU account and choose the time on the page." };
+      return { opened: true, url, room: room.name, date, ...(start && { start, end }), message };
     }),
 );
 

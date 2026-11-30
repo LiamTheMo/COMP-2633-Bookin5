@@ -75,7 +75,7 @@ If a request breaks a rule, you get a short explanation instead of a room.
 | `get_availability` | One room's bookable hours and free windows on a date. |
 | `search_rooms` | Rooms free for a booking in a time window, best match first (earliest start, then smallest room that fits), plus the nearest alternatives. Filters: floor/hybrid category, accessible, power, video conferencing, favourites only. Party size defaults to your saved one. |
 | `next_free_slot` | The first free slot for one room, up to 7 days ahead. |
-| `open_booking_page` | Opens the room's Book Now page on the library site, on the chosen date, in your default browser. If no browser opens, it returns the link. |
+| `open_booking_page` | Opens the room's Book Now page in your default browser. Give `start` and `end` and the page opens with that time already selected (read from the site's time-search page, `GET /spaces?m=t`); otherwise it opens on the chosen date. If no browser opens, it returns the link. |
 | `get_settings` / `update_settings` | Your default party size and favourite rooms, saved in `~/.bookin5/settings.json` (set `BOOKIN5_SETTINGS` to use another path). |
 
 Errors come back as a clear message with a code instead of a crash:
@@ -102,8 +102,8 @@ Student ─▶ AI assistant (MCP client) ─stdio─▶ Tool layer        src/mc
 ```bash
 npm install          # install and build
 npm run typecheck
-npm test             # offline unit tests (fake adapters + captured LibCal fixtures)
-LIVE=1 npm run test:live   # read-only checks against the real site (PowerShell: $env:LIVE="1"; npm run test:live)
+npm test             # builds, then unit tests plus the offline end-to-end MCP tests
+LIVE=1 npm run test:live   # live end-to-end tests against the real site (PowerShell: $env:LIVE="1"; npm run test:live)
 npx @modelcontextprotocol/inspector node dist/mcp.js   # try the tools in the MCP Inspector
 ```
 

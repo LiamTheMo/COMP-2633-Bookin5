@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseGrid, parseSpacePage } from "../../src/adapter/libcal/parse.js";
+import { parseBookNowPath, parseGrid, parseGroupId, parseSpacePage } from "../../src/adapter/libcal/parse.js";
 import { LibraryFormatError } from "../../src/domain/errors.js";
 
 // Captured from the live site on 2026-11-28 for Monday 2026-11-30, trimmed to three rooms:
@@ -60,5 +60,33 @@ describe("parseSpacePage", () => {
   it("throws LibraryFormatError for a temporarily unavailable room or the wrong id", () => {
     expect(() => parseSpacePage("<div>This resource is temporarily unavailable.</div>", 7587)).toThrow(LibraryFormatError);
     expect(() => parseSpacePage(pod9, 7561)).toThrow(/no resource entry/);
+  });
+});
+
+describe("parseBookNowPath", () => {
+  // Two cards from GET /spaces?m=t on 2026-11-30, 14:00-15:00: a timed link (free) and a date-only link.
+  const html =
+    '<a href="/space/33379?start=2026-11-30%2014%3A00%3A00&amp;end=2026-11-30%2015%3A00%3A00&amp;checksum=a4488fcfaffc7e6799ea07db5d707be5&image=true" aria-hidden="true">' +
+    '<a href="/space/33379?start=2026-11-30%2014%3A00%3A00&amp;end=2026-11-30%2015%3A00%3A00&amp;checksum=a4488fcfaffc7e6799ea07db5d707be5">' +
+    '<a href="/space/33311?date=2026-11-30">';
+
+  it("returns the room's Book Now path with the time selected", () => {
+    expect(parseBookNowPath(html, 33379)).toBe(
+      "/space/33379?start=2026-11-30%2014%3A00%3A00&end=2026-11-30%2015%3A00%3A00&checksum=a4488fcfaffc7e6799ea07db5d707be5",
+    );
+  });
+
+  it("returns undefined when the room has no timed link", () => {
+    expect(parseBookNowPath(html, 33311)).toBeUndefined();
+    expect(parseBookNowPath(html, 7576)).toBeUndefined();
+  });
+});
+
+describe("parseGroupId", () => {
+  const html = '<option value="0" selected="selected">Show All<option value="2560">Hybrid Group Rooms<option value="5145">Group Rooms - 2nd &amp; 3rd Floor </option>';
+  it("maps a grouping name to the search form's group id", () => {
+    expect(parseGroupId(html, "Hybrid Group Rooms")).toBe(2560);
+    expect(parseGroupId(html, "Group Rooms - 2nd & 3rd Floor")).toBe(5145);
+    expect(parseGroupId(html, "Nope")).toBeUndefined();
   });
 });

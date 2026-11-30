@@ -38,6 +38,10 @@ export class LibCalRoomSource implements RoomSource {
     return this.client.bookingUrl(roomId, date);
   }
 
+  bookNowUrl(room: Room, date: string, start: string, end: string): Promise<string | undefined> {
+    return this.client.bookNowUrl(room.id, room.grouping, date, start, end);
+  }
+
   private async readDay(date: string): Promise<RoomAvailability[]> {
     const grid = parseGrid(await this.client.fetchGrid(date, addDays(date, 1)), date);
     const result: RoomAvailability[] = [];
