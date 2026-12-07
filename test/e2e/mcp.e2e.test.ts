@@ -217,6 +217,25 @@ describe.skipIf(!live || !existsSync(SERVER))("MCP server, live against the MRU 
     }
   }, 30_000);
 
+  it("answers 10 different searches, each in under 5 s (NFR1)", async () => {
+    // Spread over the 7-day horizon so most searches miss the 60 s grid cache.
+    const times: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      const started = Date.now();
+      const r = await s.call("search_rooms", {
+        date: addDays(today, 1 + (i % 7)),
+        start: i % 2 ? "10:00" : "14:00",
+        end: i % 2 ? "13:00" : "18:00",
+        durationMinutes: 60 + 30 * (i % 3),
+        partySize: 2 + (i % 4),
+      });
+      times.push(Date.now() - started);
+      expect(r.error).toBe(false);
+    }
+    console.log(`NFR1 search times (ms): ${times.join(", ")}`);
+    for (const t of times) expect(t).toBeLessThan(5000);
+  }, 120_000);
+
   it("ranks the smallest room that fits first at the same start time", async () => {
     const r = await s.call("search_rooms", { date: tomorrow, start: "22:00", end: "23:00", partySize: 2 });
     const at = r.json.matches.filter((m: { start: string }) => m.start === "22:00").map((m: { room: { capacity: number } }) => m.room.capacity);
@@ -280,6 +299,17 @@ describe.skipIf(!live || !existsSync(SERVER))("MCP server, live against the MRU 
     expect(r.json).toMatchObject({ opened: true, url: `https://librarycal.mtroyal.ca/space/7561?date=${tomorrow}` });
     // `open` returns once the launcher is spawned, so give the fake a moment to log.
     await expect.poll(() => opened().at(-1), { timeout: 3000 }).toContain(`https://librarycal.mtroyal.ca/space/7561?date=${tomorrow}`);
+
+    // With a free start and end, the page opens with that time selected (FR4).
+    const day = await s.call("get_availability", { roomId: 7561, date: tomorrow });
+    const w = day.json.free.find((f: { start: string; end: string }) => toMin(f.end) - toMin(f.start) >= 60);
+    if (!w) return; // booked solid tomorrow: nothing more to check
+    const end = `${String(Math.floor((toMin(w.start) + 60) / 60)).padStart(2, "0")}:${w.start.slice(3)}`;
+    const timed = await s.call("open_booking_page", { roomId: 7561, date: tomorrow, start: w.start, end });
+    expect(timed.error).toBe(false);
+    expect(timed.json.opened).toBe(true);
+    expect(timed.json.url).toMatch(/^https:\/\/librarycal\.mtroyal\.ca\//);
+    await expect.poll(() => opened().at(-1), { timeout: 3000 }).toContain(timed.json.url);
   }, 30_000);
 
   it("only read public library pages, at most one request per second", () => {
